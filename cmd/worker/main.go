@@ -6,6 +6,8 @@ import (
 	"log"
 	"net/smtp"
 	"os"
+	"reserva_vagas/internal/helper"
+	"time"
 
 	"github.com/joho/godotenv"
 	"github.com/rabbitmq/amqp091-go"
@@ -19,19 +21,27 @@ type EmailReservaPayload struct {
 }
 
 func main() {
+	tentativas := 5
+	var conn *amqp091.Connection
+
 	err := godotenv.Load()
 	if err != nil {
 		fmt.Println("arquivo .env não encontrado, usando variáveis de ambiente")
 	}
 
-	amqpURL := os.Getenv("RABBITMQ_URL")
+	amqpURL := os.Getenv("RABBITMQ_CONN")
 	if amqpURL == "" {
 		amqpURL = os.Getenv("RABBITMQ_CONN")
 	}
 
-	conn, err := amqp091.Dial(amqpURL)
+	err = helper.Retry(tentativas, 2*time.Second, func() error {
+		var err error
+		conn, err = amqp091.Dial(amqpURL)
+		return err
+	})
+
 	if err != nil {
-		log.Fatalf("Worker falhou ao conectar no RabbitMQ: %v", err)
+		log.Fatalf("Worker falhou ao conectar no RabbitMQ após %d tentativas: %v", tentativas, err)
 	}
 
 	defer conn.Close()
